@@ -1,21 +1,16 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
+  <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>深夜当铺 · 听雨典当行</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCA2NCA2NCc+PHJlY3Qgd2lkdGg9JzY0JyBoZWlnaHQ9JzY0JyByeD0nMTInIGZpbGw9JyMxNjBkMGEnLz48cmVjdCB4PSc2JyB5PSc2JyB3aWR0aD0nNTInIGhlaWdodD0nNTInIHJ4PSc4JyBmaWxsPSdub25lJyBzdHJva2U9JyNkNGEzNTknIHN0cm9rZS13aWR0aD0nMycvPjxlbGxpcHNlIGN4PSczMicgY3k9JzM0JyByeD0nMTYnIHJ5PScxOCcgZmlsbD0nI2IyMmQyMicgc3Ryb2tlPScjZjNjZjg3JyBzdHJva2Utd2lkdGg9JzIuNScvPjxyZWN0IHg9JzI0JyB5PScxMicgd2lkdGg9JzE2JyBoZWlnaHQ9JzUnIHJ4PScyJyBmaWxsPScjZDRhMzU5Jy8+PHJlY3QgeD0nMjUnIHk9JzUxJyB3aWR0aD0nMTQnIGhlaWdodD0nNCcgcng9JzInIGZpbGw9JyNkNGEzNTknLz48Y2lyY2xlIGN4PSczMicgY3k9JzM0JyByPSc2JyBmaWxsPScjZmZlMTljJyBvcGFjaXR5PScwLjg1Jy8+PC9zdmc+">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <main class="stage-shell">
-    <canvas
-      id="game-stage"
-      width="1280"
-      height="720"
-      tabindex="0"
-      aria-label="深夜当铺 · 听雨典当行"
-    ></canvas>
+  <main id="stage-frame" aria-label="深夜当铺 · 听雨典当行 互动剧场">
+    <canvas id="game-canvas" width="1280" height="720"></canvas>
   </main>
-  <script type="module" src="./src/main.js"></script>
+  <script type="module" src="./src/app.js"></script>
 </body>
 </html>
