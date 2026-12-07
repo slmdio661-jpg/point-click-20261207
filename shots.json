@@ -1,0 +1,30 @@
+[
+  {
+    "file": "1-cover.jpg",
+    "query": "?shot=cover&seed=1",
+    "title": "子时听雨 · 深夜当铺全景",
+    "width": 1280,
+    "height": 720
+  },
+  {
+    "file": "2-dialogue.jpg",
+    "query": "?shot=dialogue&seed=1",
+    "title": "旧印试探 · 沈素秋的记忆对谈",
+    "width": 1280,
+    "height": 720
+  },
+  {
+    "file": "3-puzzle.jpg",
+    "query": "?shot=puzzle&seed=1",
+    "title": "铜锁启库 · 双鲤玉佩暗纹特写",
+    "width": 1280,
+    "height": 720
+  },
+  {
+    "file": "4-ending.jpg",
+    "query": "?shot=ending&seed=1",
+    "title": "雨歇天明 · 真相揭晓与结局结算",
+    "width": 1280,
+    "height": 720
+  }
+]
