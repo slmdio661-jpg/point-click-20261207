@@ -1,143 +1,110 @@
+/**
+ * Local static HTTP server for Midnight Pawnshop v2 (`./game`).
+ * Binds strictly to 127.0.0.1 with traversal guards and no-store caching.
+ */
+
+import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { readFileSync, statSync } from 'node:fs';
-import { dirname, extname, join, resolve, sep } from 'node:path';
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const HOST = '127.0.0.1';
-const DEFAULT_PORT = 8080;
-
-const MIME_TYPES: Record<string, string> = {
+const MIME_TABLE: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.ico': 'image/x-icon',
-  '.wasm': 'application/wasm',
+  '.svg': 'image/svg+xml; charset=utf-8',
+  '.wav': 'audio/wav',
   '.txt': 'text/plain; charset=utf-8',
-  '.glsl': 'text/plain; charset=utf-8',
-  '.vert': 'text/plain; charset=utf-8',
-  '.frag': 'text/plain; charset=utf-8',
-  '.wgsl': 'text/plain; charset=utf-8',
 };
 
-function parsePort(argv: string[]): number {
+function parsePort(argv: readonly string[]): number {
+  let port = 8080;
   for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i] ?? '';
-    if (arg === '--port' && i + 1 < argv.length) {
-      const value = Number.parseInt(argv[i + 1] ?? '', 10);
-      if (Number.isInteger(value) && value >= 1 && value <= 65535) return value;
-      throw new Error(`Invalid --port value: ${argv[i + 1]}`);
-    }
-    if (arg.startsWith('--port=')) {
-      const raw = arg.slice('--port='.length);
-      const value = Number.parseInt(raw, 10);
-      if (Number.isInteger(value) && value >= 1 && value <= 65535) return value;
-      throw new Error(`Invalid --port value: ${raw}`);
+    const token = argv[i];
+    if (token === '--port' && i + 1 < argv.length) {
+      const parsed = Number.parseInt(argv[i + 1], 10);
+      if (Number.isInteger(parsed) && parsed > 0 && parsed <= 65535) {
+        port = parsed;
+      }
+      i++;
+    } else if (token.startsWith('--port=')) {
+      const parsed = Number.parseInt(token.slice('--port='.length), 10);
+      if (Number.isInteger(parsed) && parsed > 0 && parsed <= 65535) {
+        port = parsed;
+      }
     }
   }
-  return DEFAULT_PORT;
+  return port;
 }
 
-function sendPlain(res: ServerResponse, status: number, body: string): void {
-  const buf = Buffer.from(body, 'utf8');
-  res.writeHead(status, {
-    'Content-Type': 'text/plain; charset=utf-8',
-    'Content-Length': String(buf.length),
-    'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
-  });
-  res.end(buf);
-}
-
-function resolveSafePath(gameRoot: string, rawUrl: string): { status: number; filePath?: string } {
-  const qIndex = rawUrl.indexOf('?');
-  const hIndex = rawUrl.indexOf('#');
-  let cut = rawUrl.length;
-  if (qIndex >= 0 && qIndex < cut) cut = qIndex;
-  if (hIndex >= 0 && hIndex < cut) cut = hIndex;
-  const rawPath = rawUrl.slice(0, cut) || '/';
-
-  let decodedPath: string;
+function resolveSafeFilePath(rootDir: string, rawUrl: string): string | null {
+  const pathname = rawUrl.split('?')[0] || '/';
+  let decoded: string;
   try {
-    decodedPath = decodeURIComponent(rawPath);
+    decoded = decodeURIComponent(pathname);
   } catch {
-    return { status: 400 };
+    return null;
   }
 
-  if (decodedPath.includes('\0')) {
-    return { status: 400 };
+  if (decoded.includes('\0')) return null;
+  const relativePath = decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
+  const normalized = normalize(relativePath);
+  const candidate = resolve(rootDir, normalized);
+  const rootPrefix = rootDir.endsWith(sep) ? rootDir : `${rootDir}${sep}`;
+
+  if (candidate !== rootDir && !candidate.startsWith(rootPrefix)) {
+    return null;
   }
 
-  const normalized = decodedPath === '/' ? '/index.html' : decodedPath;
-  const candidate = resolve(gameRoot, `.${normalized}`);
-  const rootPrefix = gameRoot.endsWith(sep) ? gameRoot : `${gameRoot}${sep}`;
-
-  if (candidate !== gameRoot && !candidate.startsWith(rootPrefix)) {
-    return { status: 403 };
+  if (existsSync(candidate) && statSync(candidate).isDirectory()) {
+    const indexCandidate = join(candidate, 'index.html');
+    return existsSync(indexCandidate) ? indexCandidate : null;
   }
-
-  let target = candidate;
-  try {
-    const st = statSync(target);
-    if (st.isDirectory()) {
-      target = join(target, 'index.html');
-      const idxStat = statSync(target);
-      if (!idxStat.isFile()) return { status: 404 };
-    } else if (!st.isFile()) {
-      return { status: 404 };
-    }
-  } catch {
-    return { status: 404 };
-  }
-
-  return { status: 200, filePath: target };
+  return existsSync(candidate) ? candidate : null;
 }
 
-const entryRoot = dirname(fileURLToPath(import.meta.url));
-const gameRoot = resolve(entryRoot, 'game');
-const port = parsePort(process.argv.slice(2));
-
-const server = createServer((req: IncomingMessage, res: ServerResponse) => {
+function handleStaticRequest(rootDir: string, req: IncomingMessage, res: ServerResponse): void {
   const method = req.method ?? 'GET';
   if (method !== 'GET' && method !== 'HEAD') {
-    sendPlain(res, 405, 'Method Not Allowed\n');
+    res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end('Method Not Allowed');
     return;
   }
 
-  const resolved = resolveSafePath(gameRoot, req.url ?? '/');
-  if (resolved.status !== 200 || !resolved.filePath) {
-    const label = resolved.status === 400 ? 'Bad Request' : resolved.status === 403 ? 'Forbidden' : 'Not Found';
-    sendPlain(res, resolved.status, `${label}\n`);
+  const filePath = resolveSafeFilePath(rootDir, req.url ?? '/');
+  if (!filePath) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end('Not Found');
     return;
   }
 
-  try {
-    const content = readFileSync(resolved.filePath);
-    const ext = extname(resolved.filePath).toLowerCase();
-    const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
-    res.writeHead(200, {
-      'Content-Type': contentType,
-      'Content-Length': String(content.length),
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-    });
-    if (method === 'HEAD') {
-      res.end();
-    } else {
-      res.end(content);
-    }
-  } catch {
-    sendPlain(res, 500, 'Internal Server Error\n');
+  const ext = extname(filePath).toLowerCase();
+  const contentType = MIME_TABLE[ext] ?? 'application/octet-stream';
+  res.writeHead(200, {
+    'Content-Type': contentType,
+    'Cache-Control': 'no-store',
+  });
+
+  if (method === 'HEAD') {
+    res.end();
+    return;
   }
+  createReadStream(filePath).pipe(res);
+}
+
+const scriptDir = dirname(fileURLToPath(import.meta.url));
+const gameRoot = resolve(scriptDir, 'game');
+const listenPort = parsePort(process.argv.slice(2));
+
+const server = createServer((req, res) => {
+  handleStaticRequest(gameRoot, req, res);
 });
 
-server.listen(port, HOST, () => {
-  process.stdout.write(`Listening on http://${HOST}:${port}\n`);
+server.listen(listenPort, '127.0.0.1', () => {
+  process.stdout.write(`http://127.0.0.1:${listenPort}/\n`);
 });
